@@ -1,0 +1,1746 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>普通の視力検査</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17202a;
+      --muted: #5e6975;
+      --paper: #ffffff;
+      --panel: #ffffff;
+      --line: #d8d3cb;
+      --accent: #0f7f79;
+      --accent-strong: #0a5f5a;
+      --warn: #c44636;
+      --ok: #1f8a4c;
+      --distractor-ink: #4f5964;
+      --distractor-ink-hard: #69727c;
+      --shadow: 0 18px 50px rgba(23, 32, 42, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+
+    button {
+      font: inherit;
+    }
+
+    .app {
+      width: min(1120px, calc(100vw - 32px));
+      min-height: 100vh;
+      margin: 0 auto;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 18px;
+      padding: 24px 0;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 2px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 4vw, 42px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .time-badge,
+    .stat,
+    .panel,
+    .result {
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 22px rgba(23, 32, 42, 0.06);
+    }
+
+    .time-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 42px;
+      border-radius: 8px;
+      padding: 0 12px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .course-select {
+      display: grid;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .course-options {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .course-option {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: #fff;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .course-option.active {
+      color: #fff;
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0 14px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.86);
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .secondary:disabled {
+      cursor: default;
+      opacity: 0.58;
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) minmax(290px, 360px);
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .stage {
+      --landolt-size: min(56vw, 430px);
+      position: relative;
+      min-height: 560px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .target-wrap {
+      position: absolute;
+      left: var(--target-left, 50%);
+      top: var(--target-top, 50%);
+      display: grid;
+      place-items: center;
+      width: var(--landolt-size);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%) scale(var(--target-scale, 1));
+      transition: transform 110ms ease, filter 110ms ease;
+    }
+
+    .target-wrap[hidden] {
+      display: none;
+    }
+
+    .distractor {
+      position: absolute;
+      left: var(--distractor-left);
+      top: var(--distractor-top);
+      width: var(--landolt-size);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%) scale(var(--target-scale, 1));
+      pointer-events: none;
+      user-select: none;
+      transition: transform 110ms ease;
+    }
+
+    .distractor-c {
+      position: absolute;
+      inset: 0;
+      border: clamp(34px, 6.6vw, 58px) solid var(--current-distractor-ink, var(--distractor-ink));
+      border-radius: 50%;
+      transform: rotate(var(--rotation, 0deg));
+      background: transparent;
+    }
+
+    .distractor-c::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: calc(-1 * clamp(42px, 7.9vw, 70px));
+      width: clamp(92px, 17vw, 154px);
+      height: clamp(70px, 13vw, 118px);
+      background: var(--panel);
+      transform: translateY(-50%);
+    }
+
+    .target-wrap.correct {
+      filter: drop-shadow(0 0 18px rgba(31, 138, 76, 0.25));
+    }
+
+    .target-wrap.wrong {
+      filter: drop-shadow(0 0 18px rgba(196, 70, 54, 0.22));
+    }
+
+    .landolt {
+      width: 100%;
+      height: 100%;
+      border: clamp(34px, 6.6vw, 58px) solid var(--ink);
+      border-radius: 50%;
+      position: relative;
+      transform: rotate(var(--rotation));
+      background: transparent;
+    }
+
+    .landolt::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: calc(-1 * clamp(42px, 7.9vw, 70px));
+      width: clamp(92px, 17vw, 154px);
+      height: clamp(70px, 13vw, 118px);
+      background: var(--panel);
+      transform: translateY(-50%);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(246, 243, 238, 0.82);
+      backdrop-filter: blur(4px);
+      text-align: center;
+      z-index: 2;
+    }
+
+    .overlay[hidden] {
+      display: none;
+    }
+
+    .start-box {
+      width: min(440px, 100%);
+      display: grid;
+      gap: 18px;
+      justify-items: center;
+    }
+
+    .start-box h2 {
+      margin: 0;
+      font-size: clamp(28px, 5vw, 52px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .start-box p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.7;
+      text-align: left;
+    }
+
+    .primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 170px;
+      min-height: 50px;
+      border: 0;
+      border-radius: 8px;
+      color: #fff;
+      background: var(--accent);
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 12px 22px rgba(15, 127, 121, 0.26);
+      transition: transform 120ms ease, background 120ms ease;
+    }
+
+    .primary:hover {
+      background: var(--accent-strong);
+      transform: translateY(-1px);
+    }
+
+    .primary:active {
+      transform: translateY(0);
+    }
+
+    .side {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .stat {
+      border-radius: 8px;
+      padding: 14px;
+      min-height: 94px;
+      display: grid;
+      align-content: center;
+      gap: 4px;
+    }
+
+    .label {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .value {
+      font-size: clamp(30px, 5vw, 44px);
+      line-height: 1;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .value.small {
+      font-size: 28px;
+    }
+
+    .panel {
+      border-radius: 8px;
+      padding: 18px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .panel h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: auto minmax(112px, 1fr);
+      gap: 12px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 72px);
+      grid-template-rows: repeat(3, 54px);
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .key {
+      width: 72px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f3f6f5;
+      color: var(--ink);
+      font-size: 24px;
+      font-weight: 900;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 90ms ease, background 90ms ease, color 90ms ease;
+    }
+
+    .key:disabled {
+      cursor: default;
+      opacity: 0.72;
+    }
+
+    .key.active {
+      transform: translateY(2px);
+      color: #fff;
+      background: var(--accent);
+    }
+
+    .key.up {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .key.left {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .key.down {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .key.right {
+      grid-column: 3;
+      grid-row: 2;
+    }
+
+    .unknown {
+      width: 100%;
+      height: 116px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: #fff;
+      font-weight: 900;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .unknown:disabled {
+      cursor: default;
+      opacity: 0.72;
+    }
+
+    .unknown.active {
+      color: #fff;
+      background: var(--accent);
+    }
+
+    .history {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 6px;
+      min-height: 30px;
+    }
+
+    .dot {
+      height: 10px;
+      border-radius: 999px;
+      background: #d9dedc;
+    }
+
+    .dot.ok {
+      background: var(--ok);
+    }
+
+    .dot.ng {
+      background: var(--warn);
+    }
+
+    .result {
+      border-radius: 8px;
+      padding: 18px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .result strong {
+      font-size: 18px;
+    }
+
+    .result p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .score-form {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+    }
+
+    .score-form input {
+      min-width: 0;
+      height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0 12px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+      outline: 0;
+    }
+
+    .score-form input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(15, 127, 121, 0.14);
+    }
+
+    .score-form button {
+      min-width: 82px;
+      min-height: 44px;
+    }
+
+    .ranking {
+      display: grid;
+      gap: 8px;
+    }
+
+    .ranking h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .ranking-list {
+      display: grid;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .ranking-list li {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: #fff;
+      font-size: 14px;
+    }
+
+    .rank-number {
+      color: var(--muted);
+      font-weight: 800;
+    }
+
+    .rank-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 800;
+    }
+
+    .rank-score {
+      font-variant-numeric: tabular-nums;
+      font-weight: 900;
+    }
+
+    .result[hidden] {
+      display: none;
+    }
+
+    .pause-menu {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(5px);
+    }
+
+    .pause-menu[hidden] {
+      display: none;
+    }
+
+    .ranking-menu {
+      position: fixed;
+      inset: 0;
+      z-index: 11;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(5px);
+    }
+
+    .ranking-menu[hidden] {
+      display: none;
+    }
+
+    .pause-panel,
+    .ranking-panel {
+      width: min(420px, 100%);
+      display: grid;
+      gap: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+
+    .pause-panel h2 {
+      margin: 0;
+      font-size: 24px;
+    }
+
+    .ranking-panel h2 {
+      margin: 0;
+      font-size: 24px;
+    }
+
+    .pause-actions {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .pause-ranking[hidden] {
+      display: none;
+    }
+
+    footer {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    @media (max-width: 820px) {
+      .app {
+        width: min(100vw - 20px, 640px);
+        padding: 14px 0;
+      }
+
+      header,
+      .main {
+        grid-template-columns: 1fr;
+      }
+
+      header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .header-actions,
+      .pause-actions {
+        width: 100%;
+        grid-template-columns: 1fr;
+        justify-content: flex-start;
+      }
+
+      .course-options {
+        grid-template-columns: 1fr;
+      }
+
+      .stage {
+        min-height: min(74vh, 520px);
+        --landolt-size: min(76vw, 360px);
+      }
+
+      .side {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .side .panel[aria-label="入力ガイド"] {
+        position: sticky;
+        top: 8px;
+        z-index: 4;
+        order: -1;
+        padding: 12px;
+      }
+
+      .input-row {
+        grid-template-columns: auto minmax(104px, 1fr);
+        gap: 10px;
+      }
+
+      .keypad {
+        grid-template-columns: repeat(3, minmax(62px, 78px));
+        grid-template-rows: repeat(3, 48px);
+      }
+
+      .key {
+        width: 100%;
+        height: 48px;
+      }
+
+      .unknown {
+        height: 104px;
+      }
+    }
+
+    @media (max-width: 390px) {
+      .input-row {
+        grid-template-columns: 1fr;
+      }
+
+      .keypad {
+        justify-self: center;
+      }
+
+      .unknown {
+        height: 44px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>普通の視力検査</h1>
+        <p class="subtitle">切れ目の向きを十字キーで答える。速く、正確に。</p>
+      </div>
+      <div class="header-actions">
+        <div id="timeBadge" class="time-badge" aria-label="残り時間">残り90.0秒</div>
+        <button id="pauseButton" class="secondary" type="button" disabled>ポーズ</button>
+        <button id="rankingButton" class="secondary" type="button">ランキング</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stage" aria-label="視力検査ゲーム画面">
+        <div id="targetWrap" class="target-wrap" aria-live="polite">
+          <div id="landolt" class="landolt" style="--rotation: 0deg"></div>
+        </div>
+        <div id="overlay" class="overlay">
+          <div class="start-box">
+            <h2>注意事項</h2>
+            <p>これから視力検査を始めます。ランドルト環(C)の切れ目が向いている方向の十字キーを押してください。機器の不具合で複数のランドルト環が表示される場合は、ひとつだけある正しいランドルト環の方向を押してください。また、分からない場合は「分かりません(スペース)」と申告してください。正しいランドルト環が表示されていない場合も当然「分かりません」と申告してください。</p>
+            <div class="course-select" aria-label="コース選択">
+              <div class="course-options">
+                <button class="course-option" type="button" data-course="naked">裸眼コース(30秒)</button>
+                <button class="course-option" type="button" data-course="glasses">メガネコース(60秒)</button>
+                <button class="course-option active" type="button" data-course="contacts">コンタクトコース(90秒)</button>
+              </div>
+            </div>
+            <button id="startButton" class="primary" type="button">スタート</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section class="panel" aria-label="入力ガイド">
+          <h2>入力</h2>
+          <div class="input-row">
+            <div class="keypad" aria-label="方向入力">
+              <button class="key up" data-key="ArrowUp" type="button" aria-label="上">↑</button>
+              <button class="key left" data-key="ArrowLeft" type="button" aria-label="左">←</button>
+              <button class="key down" data-key="ArrowDown" type="button" aria-label="下">↓</button>
+              <button class="key right" data-key="ArrowRight" type="button" aria-label="右">→</button>
+            </div>
+            <button id="unknownButton" class="unknown" type="button" disabled>分かりません</button>
+          </div>
+          <div id="history" class="history" aria-label="直近の回答"></div>
+        </section>
+
+        <div class="stats" aria-label="スコア">
+          <div class="stat">
+            <span class="label">視力</span>
+            <span id="score" class="value small">視力(0.0)</span>
+          </div>
+          <div class="stat">
+            <span class="label">正答率</span>
+            <span id="accuracy" class="value small">100%</span>
+          </div>
+          <div class="stat">
+            <span class="label">最大コンボ</span>
+            <span id="bestCombo" class="value small">0</span>
+          </div>
+        </div>
+
+        <section id="result" class="result" hidden>
+          <strong id="resultTitle">結果</strong>
+          <p id="resultText"></p>
+          <form id="scoreForm" class="score-form" autocomplete="off">
+            <input id="playerName" name="playerName" maxlength="12" placeholder="名前" aria-label="名前">
+            <button class="primary" type="submit">登録</button>
+          </form>
+          <p id="rankingStatus"></p>
+          <div class="ranking" aria-label="ランキング">
+            <h2>ランキング</h2>
+            <ol id="rankingList" class="ranking-list"></ol>
+          </div>
+          <button id="againButton" class="primary" type="button">もう一回</button>
+        </section>
+      </aside>
+    </main>
+
+    <footer>Space / Enterでもスタートできます。回答は十字キーのみです。</footer>
+  </div>
+
+  <div id="pauseMenu" class="pause-menu" hidden>
+    <section class="pause-panel" aria-label="ポーズメニュー">
+      <h2>ポーズ</h2>
+      <div class="pause-actions">
+        <button id="resumeButton" class="primary" type="button">再開</button>
+        <button id="restartButton" class="secondary" type="button">リスタート</button>
+        <button id="endButton" class="secondary" type="button">終了</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="rankingMenu" class="ranking-menu" hidden>
+    <section class="ranking-panel" aria-label="ランキング画面">
+      <h2>ランキング</h2>
+      <ol id="rankingOverlayList" class="ranking-list"></ol>
+      <button id="closeRankingButton" class="primary" type="button">閉じる</button>
+    </section>
+  </div>
+
+  <script>
+    const directions = [
+      { id: "right", key: "ArrowRight", rotation: 0 },
+      { id: "down", key: "ArrowDown", rotation: 90 },
+      { id: "left", key: "ArrowLeft", rotation: 180 },
+      { id: "up", key: "ArrowUp", rotation: 270 },
+    ];
+    const COURSES = {
+      naked: { label: "裸眼コース(30秒)", duration: 30, collection: "rankings_naked" },
+      glasses: { label: "メガネコース(60秒)", duration: 60, collection: "rankings_glasses" },
+      contacts: { label: "コンタクトコース(90秒)", duration: 90, collection: "rankings_contacts" },
+    };
+    const RANKING_KEY = "vision-dx-ranking";
+    const RANKING_LIMIT = 30;
+    const FIREBASE_CONFIG = {
+      projectId: "shiryokukensa",
+      apiKey: "AIzaSyBqXHnXVIyGFEUjtvqlJGzDqYUniJF2dcs",
+    };
+    let memoryRanking = [];
+    const START_SCALE = 1;
+    const MIN_SCALE = 0.14;
+    const MAX_SCALE = 1;
+    const BASE_SHRINK = 0.018;
+    const COMBO_SHRINK = 0.004;
+    const MAX_SHRINK = 0.09;
+    const MISS_GROWTH = 0.12;
+    const MIN_POSITION_RANGE = 12;
+    const MAX_POSITION_RANGE = 38;
+    const DISTRACTOR_INTERVAL = 4;
+    const UNKNOWN_TRAP_COMBO = 16;
+    const UNKNOWN_TRAP_RATE = 0.3;
+    const MOVE_COMBO = 30;
+    const FAST_MOVE_COMBO = 50;
+    const FAST_MOVE_SPEED = 0.1;
+    const TINY_COMBO = 50;
+    const TINY_SCALE_MULTIPLIER = 0.5;
+    const MOVE_START_SPEED = 0.01;
+    const MOVE_SPEED_STEP = 0.01;
+    const MOVE_SPEED_STEP_COMBO = 2;
+    const MOVE_MAX_SPEED = 0.08;
+    const POSITION_MIN = 14;
+    const POSITION_MAX = 86;
+
+    const state = {
+      running: false,
+      paused: false,
+      countingDown: false,
+      course: "contacts",
+      duration: COURSES.contacts.duration,
+      endsAt: 0,
+      remainingMs: COURSES.contacts.duration * 1000,
+      timer: 0,
+      movementFrame: 0,
+      lastMoveAt: 0,
+      countdownTimer: 0,
+      current: directions[0],
+      unknownTrap: false,
+      lastDirection: "",
+      total: 0,
+      correct: 0,
+      wrong: 0,
+      unknownCorrect: 0,
+      unknownWrong: 0,
+      combo: 0,
+      bestCombo: 0,
+      targetScale: START_SCALE,
+      targetLeft: 50,
+      targetTop: 50,
+      targetVx: 0,
+      targetVy: 0,
+      distractors: [],
+      history: [],
+      finalScore: 0,
+      savedScore: false,
+    };
+
+    const startButton = document.querySelector("#startButton");
+    const againButton = document.querySelector("#againButton");
+    const pauseButton = document.querySelector("#pauseButton");
+    const rankingButton = document.querySelector("#rankingButton");
+    const pauseMenu = document.querySelector("#pauseMenu");
+    const rankingMenu = document.querySelector("#rankingMenu");
+    const closeRankingButton = document.querySelector("#closeRankingButton");
+    const resumeButton = document.querySelector("#resumeButton");
+    const restartButton = document.querySelector("#restartButton");
+    const endButton = document.querySelector("#endButton");
+    const unknownButton = document.querySelector("#unknownButton");
+    const overlay = document.querySelector("#overlay");
+    const targetWrap = document.querySelector("#targetWrap");
+    const stage = document.querySelector(".stage");
+    const landolt = document.querySelector("#landolt");
+    const timeBadge = document.querySelector("#timeBadge");
+    const scoreEl = document.querySelector("#score");
+    const accuracyEl = document.querySelector("#accuracy");
+    const bestComboEl = document.querySelector("#bestCombo");
+    const result = document.querySelector("#result");
+    const resultTitle = document.querySelector("#resultTitle");
+    const resultText = document.querySelector("#resultText");
+    const scoreForm = document.querySelector("#scoreForm");
+    const playerName = document.querySelector("#playerName");
+    const scoreSubmit = scoreForm.querySelector("button");
+    const rankingStatus = document.querySelector("#rankingStatus");
+    const rankingList = document.querySelector("#rankingList");
+    const rankingOverlayList = document.querySelector("#rankingOverlayList");
+    const historyEl = document.querySelector("#history");
+    const keys = [...document.querySelectorAll(".key")];
+    const courseButtons = [...document.querySelectorAll(".course-option")];
+
+    function startGame() {
+      clearTimeout(state.timer);
+      cancelAnimationFrame(state.movementFrame);
+      clearTimeout(state.countdownTimer);
+      state.running = false;
+      state.paused = false;
+      state.countingDown = true;
+      state.duration = currentCourse().duration;
+      state.remainingMs = state.duration * 1000;
+      state.total = 0;
+      state.correct = 0;
+      state.wrong = 0;
+      state.unknownCorrect = 0;
+      state.unknownWrong = 0;
+      state.combo = 0;
+      state.bestCombo = 0;
+      state.targetScale = START_SCALE;
+      state.targetLeft = 50;
+      state.targetTop = 50;
+      setTargetVelocity();
+      state.finalScore = 0;
+      state.savedScore = false;
+      clearDistractors();
+      state.unknownTrap = false;
+      targetWrap.hidden = false;
+      state.history = [];
+      applyTargetPlacement();
+      overlay.hidden = false;
+      result.hidden = true;
+      againButton.hidden = true;
+      setStartControlsEnabled(false);
+      pauseMenu.hidden = true;
+      rankingMenu.hidden = true;
+      pauseButton.disabled = true;
+      setKeypadEnabled(false);
+      updateStats();
+      renderHistory();
+      startCountdown(3);
+    }
+
+    function currentCourse() {
+      return COURSES[state.course] || COURSES.contacts;
+    }
+
+    function rankingKey() {
+      return `${RANKING_KEY}-${state.course}`;
+    }
+
+    function rankingNameKey() {
+      return `${RANKING_KEY}-name`;
+    }
+
+    function rankingCollection() {
+      return currentCourse().collection;
+    }
+
+    function setCourse(courseId) {
+      if (!COURSES[courseId] || state.running || state.countingDown) return;
+      state.course = courseId;
+      state.duration = currentCourse().duration;
+      state.remainingMs = state.duration * 1000;
+      updateCourseUi();
+      renderRanking();
+    }
+
+    function setStartControlsEnabled(enabled) {
+      startButton.disabled = !enabled;
+      for (const button of courseButtons) {
+        button.disabled = !enabled;
+      }
+    }
+
+    function updateCourseUi() {
+      const course = currentCourse();
+      updateTimeDisplay(course.duration * 1000);
+      for (const button of courseButtons) {
+        button.classList.toggle("active", button.dataset.course === state.course);
+      }
+    }
+
+    function updateTimeDisplay(remainingMs) {
+      timeBadge.textContent = `残り${(remainingMs / 1000).toFixed(1)}秒`;
+    }
+
+    function startCountdown(count) {
+      if (count <= 0) {
+        beginRound();
+        return;
+      }
+      overlay.querySelector("h2").textContent = count;
+      overlay.querySelector("p").textContent = "まもなく開始";
+      overlay.querySelector("p").style.textAlign = "center";
+      setStartControlsEnabled(false);
+      state.countdownTimer = setTimeout(() => startCountdown(count - 1), 1000);
+    }
+
+    function beginRound() {
+      state.countingDown = false;
+      state.running = true;
+      state.endsAt = performance.now() + state.duration * 1000;
+      overlay.hidden = true;
+      setStartControlsEnabled(true);
+      pauseButton.disabled = false;
+      setKeypadEnabled(true);
+      nextTarget();
+      startMovement();
+      tick();
+    }
+
+    function endGame() {
+      state.running = false;
+      state.paused = false;
+      state.countingDown = false;
+      clearTimeout(state.timer);
+      cancelAnimationFrame(state.movementFrame);
+      clearTimeout(state.countdownTimer);
+      updateTimeDisplay(0);
+      const accuracy = state.total ? Math.round((correctCount() / state.total) * 100) : 100;
+      state.finalScore = normalizedScore();
+      resultTitle.textContent = formatVisionScore();
+      resultText.textContent = `${correctCount()}問正解 / ${incorrectCount()}問不正解、分かりません正解 ${state.unknownCorrect}、正答率 ${accuracy}%、最大コンボ ${state.bestCombo}。`;
+      result.hidden = false;
+      overlay.hidden = false;
+      pauseButton.disabled = true;
+      pauseMenu.hidden = true;
+      setKeypadEnabled(false);
+      overlay.querySelector("h2").textContent = "終了";
+      overlay.querySelector("p").textContent = "結果を確認して、もう一回で再挑戦できます。";
+      overlay.querySelector("p").style.textAlign = "center";
+      startButton.textContent = "もう一回";
+      setStartControlsEnabled(true);
+      againButton.hidden = false;
+      playerName.value = lastPlayerName();
+      updateRankingRegistrationState();
+      scoreSubmit.textContent = "登録";
+      renderRanking();
+    }
+
+    function tick() {
+      if (!state.running || state.paused) return;
+      const remaining = Math.max(0, state.endsAt - performance.now());
+      state.remainingMs = remaining;
+      updateTimeDisplay(remaining);
+      if (remaining <= 0) {
+        endGame();
+        return;
+      }
+      state.timer = setTimeout(tick, 60);
+    }
+
+    function startMovement() {
+      cancelAnimationFrame(state.movementFrame);
+      state.lastMoveAt = performance.now();
+      state.movementFrame = requestAnimationFrame(updateMovement);
+    }
+
+    function updateMovement(now) {
+      if (!state.running || state.paused || state.countingDown) return;
+      const delta = Math.min(40, now - state.lastMoveAt);
+      state.lastMoveAt = now;
+      if (state.combo >= MOVE_COMBO) {
+        stepMovingItem(state, "targetLeft", "targetTop", "targetVx", "targetVy", delta);
+        for (const item of state.distractors) {
+          stepMovingItem(item, "left", "top", "vx", "vy", delta);
+        }
+        applyTargetPlacement();
+      }
+      state.movementFrame = requestAnimationFrame(updateMovement);
+    }
+
+    function stepMovingItem(item, leftKey, topKey, vxKey, vyKey, delta) {
+      if (!item[vxKey] || !item[vyKey]) setVelocity(item, vxKey, vyKey);
+      normalizeVelocity(item, vxKey, vyKey);
+      item[leftKey] += item[vxKey] * delta;
+      item[topKey] += item[vyKey] * delta;
+      if (item[leftKey] < POSITION_MIN || item[leftKey] > POSITION_MAX) {
+        item[leftKey] = clamp(item[leftKey], POSITION_MIN, POSITION_MAX);
+        item[vxKey] *= -1;
+      }
+      if (item[topKey] < POSITION_MIN || item[topKey] > POSITION_MAX) {
+        item[topKey] = clamp(item[topKey], POSITION_MIN, POSITION_MAX);
+        item[vyKey] *= -1;
+      }
+    }
+
+    function setVelocity(item, vxKey, vyKey) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = currentMoveSpeed();
+      item[vxKey] = Math.cos(angle) * speed;
+      item[vyKey] = Math.sin(angle) * speed;
+    }
+
+    function currentMoveSpeed() {
+      if (state.combo < MOVE_COMBO) return 0;
+      if (state.combo >= FAST_MOVE_COMBO) return FAST_MOVE_SPEED;
+      const steps = Math.floor((state.combo - MOVE_COMBO) / MOVE_SPEED_STEP_COMBO);
+      return Math.min(MOVE_MAX_SPEED, MOVE_START_SPEED + steps * MOVE_SPEED_STEP);
+    }
+
+    function normalizeVelocity(item, vxKey, vyKey) {
+      const speed = currentMoveSpeed();
+      const current = Math.hypot(item[vxKey], item[vyKey]);
+      if (!current || !speed) return;
+      item[vxKey] = (item[vxKey] / current) * speed;
+      item[vyKey] = (item[vyKey] / current) * speed;
+    }
+
+    function setTargetVelocity() {
+      setVelocity(state, "targetVx", "targetVy");
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function nextTarget() {
+      state.unknownTrap = shouldShowUnknownTrap();
+      if (state.unknownTrap) {
+        targetWrap.hidden = true;
+        if (!state.distractors.length) addDistractor();
+        moveDistractors();
+        return;
+      }
+
+      targetWrap.hidden = false;
+      const pool = directions.filter((direction) => direction.id !== state.lastDirection);
+      state.current = pool[Math.floor(Math.random() * pool.length)];
+      state.lastDirection = state.current.id;
+      landolt.style.setProperty("--rotation", `${state.current.rotation}deg`);
+      moveTarget();
+    }
+
+    function shouldShowUnknownTrap() {
+      return state.combo >= UNKNOWN_TRAP_COMBO && state.distractors.length > 0 && Math.random() < UNKNOWN_TRAP_RATE;
+    }
+
+    function answer(key) {
+      if (!state.running || state.paused || state.countingDown || !key.startsWith("Arrow")) return;
+      if (state.unknownTrap) {
+        applyWrongAnswer("ng", false);
+        return;
+      }
+
+      const isCorrect = key === state.current.key;
+
+      if (isCorrect) {
+        applyCorrectAnswer("ok", false);
+      } else {
+        applyWrongAnswer("ng", false);
+      }
+    }
+
+    function answerUnknown() {
+      if (!state.running || state.paused || state.countingDown) return;
+      pressUnknown();
+      if (state.unknownTrap) {
+        applyCorrectAnswer("ok", true);
+      } else {
+        applyWrongAnswer("ng", true);
+      }
+    }
+
+    function applyCorrectAnswer(historyValue, isUnknown) {
+      state.total += 1;
+      if (isUnknown) {
+        state.unknownCorrect += 1;
+      } else {
+        state.correct += 1;
+      }
+      state.combo += 1;
+      state.bestCombo = Math.max(state.bestCombo, state.combo);
+      state.targetScale = Math.max(MIN_SCALE, state.targetScale - shrinkAmount());
+      applyTargetPlacement();
+      addDistractorForCombo(state.combo);
+      flash("correct");
+      nextTarget();
+      moveDistractors();
+      recordAnswer(historyValue);
+    }
+
+    function applyWrongAnswer(historyValue, isUnknown) {
+      state.total += 1;
+      if (isUnknown) {
+        state.unknownWrong += 1;
+      } else {
+        state.wrong += 1;
+      }
+      state.combo = 0;
+      state.unknownTrap = false;
+      targetWrap.hidden = false;
+      state.targetScale = Math.min(MAX_SCALE, state.targetScale + MISS_GROWTH);
+      applyTargetPlacement();
+      clearDistractors();
+      flash("wrong");
+      nextTarget();
+      recordAnswer(historyValue);
+    }
+
+    function recordAnswer(value) {
+      state.history.unshift(value);
+      state.history = state.history.slice(0, 16);
+      updateStats();
+      renderHistory();
+    }
+
+    function flash(className) {
+      targetWrap.classList.remove("correct", "wrong");
+      void targetWrap.offsetWidth;
+      targetWrap.classList.add(className);
+      setTimeout(() => targetWrap.classList.remove(className), 120);
+    }
+
+    function updateStats() {
+      const accuracy = state.total ? Math.round((correctCount() / state.total) * 100) : 100;
+      scoreEl.textContent = formatVisionScore();
+      accuracyEl.textContent = `${accuracy}%`;
+      bestComboEl.textContent = state.bestCombo;
+    }
+
+    function correctCount() {
+      return state.correct + state.unknownCorrect;
+    }
+
+    function incorrectCount() {
+      return state.wrong + state.unknownWrong;
+    }
+
+    function visionScore() {
+      const baseScore = state.correct * 0.1 + state.unknownCorrect * 0.1 - state.wrong * 0.5 - state.unknownWrong * 0.2;
+      if (baseScore < 0) return 0;
+      return baseScore * Math.pow(state.bestCombo / 2, 2) * (state.total / 2);
+    }
+
+    function normalizedScore() {
+      const score = visionScore();
+      return Object.is(score, -0) ? 0 : Number(score.toFixed(1));
+    }
+
+    function formatVisionScore() {
+      const score = normalizedScore();
+      return `視力(${score.toFixed(1)})`;
+    }
+
+    function firebaseEnabled() {
+      return Boolean(FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.apiKey);
+    }
+
+    function firestoreBaseUrl() {
+      const project = encodeURIComponent(FIREBASE_CONFIG.projectId);
+      return `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+    }
+
+    async function loadRanking() {
+      if (firebaseEnabled()) {
+        try {
+          memoryRanking = await loadFirebaseRanking();
+          saveLocalRanking(memoryRanking);
+          return memoryRanking;
+        } catch {
+          return loadLocalRanking();
+        }
+      }
+      return loadLocalRanking();
+    }
+
+    function loadLocalRanking() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(rankingKey()) || "[]");
+        memoryRanking = Array.isArray(parsed) ? parsed : [];
+        return memoryRanking;
+      } catch {
+        return memoryRanking;
+      }
+    }
+
+    async function saveRanking(entries) {
+      memoryRanking = entries;
+      saveLocalRanking(entries);
+    }
+
+    function saveLocalRanking(entries) {
+      try {
+        localStorage.setItem(rankingKey(), JSON.stringify(entries));
+      } catch {
+        // file:// やプライベート設定で保存できない場合も、その場のランキングは維持する。
+      }
+    }
+
+    async function loadFirebaseRanking() {
+      const response = await fetch(`${firestoreBaseUrl()}:runQuery?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: rankingCollection() }],
+            orderBy: [{ field: { fieldPath: "score" }, direction: "DESCENDING" }],
+            limit: RANKING_LIMIT,
+          },
+        }),
+      });
+      if (!response.ok) throw new Error("ranking load failed");
+      const rows = await response.json();
+      return rows
+        .map((row) => row.document && parseFirestoreEntry(row.document))
+        .filter(Boolean)
+        .sort(compareRankingEntries)
+        .slice(0, RANKING_LIMIT);
+    }
+
+    async function saveFirebaseRankingEntry(entry) {
+      const response = await fetch(`${firestoreBaseUrl()}/${encodeURIComponent(rankingCollection())}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: toFirestoreFields(entry) }),
+      });
+      if (!response.ok) throw new Error("ranking save failed");
+    }
+
+    function parseFirestoreEntry(document) {
+      const fields = document.fields || {};
+      return {
+        name: readFirestoreValue(fields.name) || "名無し",
+        score: Number(readFirestoreValue(fields.score) || 0),
+        correct: Number(readFirestoreValue(fields.correct) || 0),
+        incorrect: Number(readFirestoreValue(fields.incorrect) || 0),
+        bestCombo: Number(readFirestoreValue(fields.bestCombo) || 0),
+        course: readFirestoreValue(fields.course) || state.course,
+        date: readFirestoreValue(fields.date) || "",
+      };
+    }
+
+    function readFirestoreValue(field) {
+      if (!field) return "";
+      if ("stringValue" in field) return field.stringValue;
+      if ("doubleValue" in field) return field.doubleValue;
+      if ("integerValue" in field) return field.integerValue;
+      if ("timestampValue" in field) return field.timestampValue;
+      return "";
+    }
+
+    function toFirestoreFields(entry) {
+      return {
+        name: { stringValue: entry.name },
+        score: { doubleValue: entry.score },
+        correct: { integerValue: String(entry.correct) },
+        incorrect: { integerValue: String(entry.incorrect) },
+        bestCombo: { integerValue: String(entry.bestCombo) },
+        course: { stringValue: entry.course || state.course },
+        date: { timestampValue: entry.date },
+      };
+    }
+
+    function lastPlayerName() {
+      try {
+        return localStorage.getItem(rankingNameKey()) || "";
+      } catch {
+        return "";
+      }
+    }
+
+    async function addRankingEntry(name) {
+      if (!(await isRankingEligible())) {
+        await updateRankingRegistrationState();
+        return;
+      }
+      const cleanName = name.trim().slice(0, 12) || "名無し";
+      const entry = currentRankingEntry(cleanName);
+      const entries = await loadRanking();
+      entries.push(entry);
+      entries.sort(compareRankingEntries);
+      if (firebaseEnabled()) {
+        try {
+          await saveFirebaseRankingEntry(entry);
+          memoryRanking = (await loadRanking()).slice(0, RANKING_LIMIT);
+        } catch {
+          await saveRanking(entries.slice(0, RANKING_LIMIT));
+        }
+      } else {
+        await saveRanking(entries.slice(0, RANKING_LIMIT));
+      }
+      try {
+        localStorage.setItem(rankingNameKey(), cleanName);
+      } catch {
+        // 名前の保存に失敗してもスコア登録は続行する。
+      }
+      state.savedScore = true;
+      scoreSubmit.disabled = true;
+      scoreSubmit.textContent = "登録済";
+      scoreForm.hidden = false;
+      rankingStatus.textContent = "ランキングに登録しました。";
+      renderRanking();
+    }
+
+    function currentRankingEntry(name, marker = "") {
+      return {
+        marker,
+        name,
+        score: state.finalScore,
+        correct: state.correct,
+        incorrect: incorrectCount(),
+        bestCombo: state.bestCombo,
+        course: state.course,
+        date: new Date().toISOString(),
+      };
+    }
+
+    function compareRankingEntries(a, b) {
+      return b.score - a.score || b.bestCombo - a.bestCombo || b.correct - a.correct;
+    }
+
+    async function rankingPositionForCurrent() {
+      const marker = `current-${Date.now()}-${Math.random()}`;
+      const entries = [...(await loadRanking()), currentRankingEntry("current", marker)];
+      entries.sort(compareRankingEntries);
+      return entries.findIndex((entry) => entry.marker === marker) + 1;
+    }
+
+    async function isRankingEligible() {
+      return (await rankingPositionForCurrent()) <= RANKING_LIMIT;
+    }
+
+    async function updateRankingRegistrationState() {
+      const position = await rankingPositionForCurrent();
+      const eligible = position <= RANKING_LIMIT;
+      scoreForm.hidden = !eligible;
+      scoreSubmit.disabled = !eligible;
+      rankingStatus.textContent = eligible
+        ? `${position}位以内です。名前を登録できます。`
+        : "30位以内に届かなかったため、今回は登録できません。";
+    }
+
+    async function renderRanking() {
+      const entries = await loadRanking();
+      renderRankingInto(rankingList, entries);
+    }
+
+    async function renderOverlayRanking() {
+      renderRankingInto(rankingOverlayList, await loadRanking());
+    }
+
+    function renderRankingInto(list, entries) {
+      list.innerHTML = "";
+      if (!entries.length) {
+        const empty = document.createElement("li");
+        empty.innerHTML = '<span class="rank-number">-</span><span class="rank-name">まだ記録なし</span><span class="rank-score">視力(0.0)</span>';
+        list.append(empty);
+        return;
+      }
+
+      entries.forEach((entry, index) => {
+        const item = document.createElement("li");
+        item.innerHTML = `
+          <span class="rank-number">${index + 1}</span>
+          <span class="rank-name"></span>
+          <span class="rank-score">視力(${Number(entry.score).toFixed(1)})</span>
+        `;
+        item.querySelector(".rank-name").textContent = entry.name;
+        list.append(item);
+      });
+    }
+
+    function pauseGame() {
+      if (!state.running || state.paused || state.countingDown) return;
+      state.paused = true;
+      state.remainingMs = Math.max(0, state.endsAt - performance.now());
+      clearTimeout(state.timer);
+      pauseMenu.hidden = false;
+      setKeypadEnabled(false);
+    }
+
+    function resumeGame() {
+      if (!state.running || !state.paused) return;
+      state.paused = false;
+      state.endsAt = performance.now() + state.remainingMs;
+      pauseMenu.hidden = true;
+      rankingMenu.hidden = true;
+      setKeypadEnabled(true);
+      startMovement();
+      tick();
+    }
+
+    async function showRankingPanel() {
+      if (state.running && !state.paused) {
+        pauseGame();
+      }
+      rankingMenu.hidden = false;
+      await renderOverlayRanking();
+    }
+
+    function closeRankingPanel() {
+      rankingMenu.hidden = true;
+    }
+
+    function restartGame() {
+      startGame();
+    }
+
+    function endCurrentGame() {
+      if (!state.running && !state.paused && !state.countingDown) return;
+      if (state.countingDown) {
+        clearTimeout(state.countdownTimer);
+        state.countingDown = false;
+      }
+      endGame();
+    }
+
+    function shrinkAmount() {
+      return Math.min(MAX_SHRINK, BASE_SHRINK + state.combo * COMBO_SHRINK);
+    }
+
+    function moveTarget() {
+      const point = findOpenPoint(state.distractors);
+      state.targetLeft = point.left;
+      state.targetTop = point.top;
+      setTargetVelocity();
+      applyTargetPlacement();
+    }
+
+    function positionRange() {
+      const difficulty = (START_SCALE - state.targetScale) / (START_SCALE - MIN_SCALE);
+      return MIN_POSITION_RANGE + (MAX_POSITION_RANGE - MIN_POSITION_RANGE) * difficulty;
+    }
+
+    function randomPoint() {
+      const range = positionRange();
+      return {
+        left: 50 + (Math.random() * 2 - 1) * range,
+        top: 50 + (Math.random() * 2 - 1) * range,
+      };
+    }
+
+    function findOpenPoint(blockedPoints) {
+      for (let attempt = 0; attempt < 80; attempt += 1) {
+        const point = randomPoint();
+        if (hasEnoughSpace(point, blockedPoints)) return point;
+      }
+      return randomPoint();
+    }
+
+    function hasEnoughSpace(point, blockedPoints) {
+      const minimumDistance = Math.max(10, 20 * state.targetScale);
+      return blockedPoints.every((blocked) => {
+        const x = point.left - blocked.left;
+        const y = point.top - blocked.top;
+        return Math.hypot(x, y) >= minimumDistance;
+      });
+    }
+
+    function applyTargetPlacement() {
+      const displayScale = currentDisplayScale();
+      const distractorInk = state.combo >= TINY_COMBO ? "var(--distractor-ink-hard)" : "var(--distractor-ink)";
+      targetWrap.style.setProperty("--target-scale", displayScale.toFixed(3));
+      targetWrap.style.setProperty("--target-left", `${state.targetLeft.toFixed(2)}%`);
+      targetWrap.style.setProperty("--target-top", `${state.targetTop.toFixed(2)}%`);
+      for (const item of state.distractors) {
+        item.element.style.setProperty("--distractor-left", `${item.left.toFixed(2)}%`);
+        item.element.style.setProperty("--distractor-top", `${item.top.toFixed(2)}%`);
+        item.element.style.setProperty("--target-scale", displayScale.toFixed(3));
+        item.element.style.setProperty("--current-distractor-ink", distractorInk);
+      }
+    }
+
+    function currentDisplayScale() {
+      return state.targetScale * (state.combo >= TINY_COMBO ? TINY_SCALE_MULTIPLIER : 1);
+    }
+
+    function addDistractorForCombo(combo) {
+      if (combo > 0 && combo % DISTRACTOR_INTERVAL === 0) {
+        addDistractor();
+      }
+    }
+
+    function addDistractor() {
+      const blockedPoints = [
+        { left: state.targetLeft, top: state.targetTop },
+        ...state.distractors,
+      ];
+      const point = findOpenPoint(blockedPoints);
+      const element = document.createElement("span");
+      element.className = "distractor";
+      element.setAttribute("aria-hidden", "true");
+      element.append(createDistractorC(randomDistractorRotation()));
+      element.style.setProperty("--distractor-left", `${point.left.toFixed(2)}%`);
+      element.style.setProperty("--distractor-top", `${point.top.toFixed(2)}%`);
+      element.style.setProperty("--target-scale", currentDisplayScale().toFixed(3));
+      element.style.setProperty("--current-distractor-ink", state.combo >= TINY_COMBO ? "var(--distractor-ink-hard)" : "var(--distractor-ink)");
+      stage.insertBefore(element, targetWrap);
+      const item = { ...point, element, vx: 0, vy: 0 };
+      setVelocity(item, "vx", "vy");
+      state.distractors.push(item);
+    }
+
+    function createDistractorC(rotation) {
+      const item = document.createElement("span");
+      item.className = "distractor-c";
+      item.style.setProperty("--rotation", `${rotation}deg`);
+      return item;
+    }
+
+    function moveDistractors() {
+      const placed = [{ left: state.targetLeft, top: state.targetTop }];
+      for (const item of state.distractors) {
+        const point = findOpenPoint(placed);
+        item.left = point.left;
+        item.top = point.top;
+        setVelocity(item, "vx", "vy");
+        item.element.style.setProperty("--distractor-left", `${point.left.toFixed(2)}%`);
+        item.element.style.setProperty("--distractor-top", `${point.top.toFixed(2)}%`);
+        item.element.querySelector(".distractor-c").style.setProperty("--rotation", `${randomDistractorRotation()}deg`);
+        placed.push(point);
+      }
+    }
+
+    function randomDistractorRotation() {
+      return directions[Math.floor(Math.random() * directions.length)].rotation;
+    }
+
+    function clearDistractors() {
+      for (const item of state.distractors) {
+        item.element.remove();
+      }
+      state.distractors = [];
+    }
+
+    function renderHistory() {
+      historyEl.innerHTML = "";
+      const slots = Array.from({ length: 16 }, (_, index) => state.history[index] || "");
+      for (const value of slots) {
+        const dot = document.createElement("span");
+        dot.className = `dot ${value}`;
+        historyEl.append(dot);
+      }
+    }
+
+    function pressKey(key) {
+      const keyEl = keys.find((item) => item.dataset.key === key);
+      if (!keyEl) return;
+      keyEl.classList.add("active");
+      setTimeout(() => keyEl.classList.remove("active"), 110);
+    }
+
+    function pressUnknown() {
+      unknownButton.classList.add("active");
+      setTimeout(() => unknownButton.classList.remove("active"), 110);
+    }
+
+    function setKeypadEnabled(enabled) {
+      for (const key of keys) {
+        key.disabled = !enabled;
+      }
+      unknownButton.disabled = !enabled;
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (state.countingDown) return;
+        if (state.paused) {
+          resumeGame();
+        } else {
+          pauseGame();
+        }
+        return;
+      }
+      if (event.key === " " && state.running) {
+        event.preventDefault();
+        answerUnknown();
+        return;
+      }
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        pressKey(event.key);
+        answer(event.key);
+      }
+
+      if (!state.running && !state.countingDown && [" ", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        startGame();
+      }
+    });
+
+    startButton.addEventListener("click", startGame);
+    againButton.addEventListener("click", startGame);
+    pauseButton.addEventListener("click", pauseGame);
+    resumeButton.addEventListener("click", resumeGame);
+    rankingButton.addEventListener("click", showRankingPanel);
+    closeRankingButton.addEventListener("click", closeRankingPanel);
+    restartButton.addEventListener("click", restartGame);
+    endButton.addEventListener("click", endCurrentGame);
+    unknownButton.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      answerUnknown();
+    });
+    scoreForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (state.savedScore) return;
+      scoreSubmit.disabled = true;
+      scoreSubmit.textContent = "登録中";
+      await addRankingEntry(playerName.value);
+      if (!state.savedScore) {
+        scoreSubmit.textContent = "登録";
+      }
+    });
+    for (const key of keys) {
+      key.disabled = true;
+      key.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        pressKey(key.dataset.key);
+        answer(key.dataset.key);
+      });
+    }
+    for (const button of courseButtons) {
+      button.addEventListener("click", () => setCourse(button.dataset.course));
+    }
+
+    updateCourseUi();
+    updateStats();
+    applyTargetPlacement();
+    renderRanking();
+    renderHistory();
+  </script>
+</body>
+</html>
