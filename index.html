@@ -592,13 +592,21 @@
     .pause-panel,
     .ranking-panel {
       width: min(420px, 100%);
+      max-height: calc(100vh - 40px);
       display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
       gap: 14px;
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 18px;
       background: #fff;
       box-shadow: var(--shadow);
+    }
+
+    .ranking-panel .ranking-list {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 4px;
     }
 
     .pause-panel h2 {
